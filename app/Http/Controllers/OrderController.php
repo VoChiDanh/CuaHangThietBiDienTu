@@ -14,6 +14,7 @@ use App\Services\LoyaltyLedgerService;
 use App\Services\LoyaltySettings;
 use App\Services\OrderInventoryReservationService;
 use App\Services\OrderLoyaltyService;
+use App\Support\OrderStatusFlow;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,7 +43,7 @@ class OrderController extends Controller
         OrderLoyaltyService $orderLoyaltyService,
     ): View {
         $order = Order::query()
-            ->with(['items.variant.product', 'items.review', 'items.devices', 'statusHistories', 'loyaltyPointTransactions', 'user'])
+            ->with(['branch', 'pickupBranch', 'items.variant.product', 'items.review', 'items.devices', 'statusHistories', 'loyaltyPointTransactions', 'user'])
             ->where('order_code', $orderCode)
             ->where('user_id', $request->user()->getKey())
             ->firstOrFail();
@@ -104,7 +105,7 @@ class OrderController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if (! in_array($order->status, ['pending', 'confirmed'], true)) {
+            if (! OrderStatusFlow::canCustomerCancel($order)) {
                 throw ValidationException::withMessages([
                     'cancel_reason' => 'Đơn hàng này không còn có thể hủy.',
                 ]);
@@ -145,7 +146,9 @@ class OrderController extends Controller
             OrderStatusHistory::query()->create([
                 'order_id' => $order->id,
                 'status' => 'cancelled',
-                'description' => $validated['cancel_reason'],
+                'description' => OrderStatusFlow::defaultLogMessage($order, OrderStatusFlow::STATUS_CANCELLED, [
+                    'cancel_reason' => $validated['cancel_reason'],
+                ]),
                 'changed_by' => $request->user()->getKey(),
             ]);
 
@@ -193,7 +196,7 @@ class OrderController extends Controller
         ]);
 
         $order = Order::query()
-            ->with(['items', 'statusHistories'])
+            ->with(['branch', 'pickupBranch', 'items', 'statusHistories'])
             ->where('order_code', strtoupper($validated['order_code']))
             ->where('receiver_phone', $validated['receiver_phone'])
             ->first();

@@ -216,13 +216,21 @@
                                             $data = is_array($notif->data) ? $notif->data : [];
                                             $isUnread = $notif->read_at === null;
                                             $notifType = (string) ($data['type'] ?? '');
-                                            $targetUrl = (string) ($data['url'] ?? route('notifications.index'));
-                                            $iconBg = $notifType === 'trade_in'
-                                                ? 'bg-blue-100 text-blue-600'
-                                                : 'bg-slate-100 text-slate-600';
-                                            $iconClass = $notifType === 'trade_in'
-                                                ? 'fa-solid fa-arrows-rotate'
-                                                : 'fa-regular fa-bell';
+                                            $targetUrl = (string) ($data['url'] ?? (isset($data['reminder_type']) ? route('service-requests.create') : route('notifications.index')));
+                                            $iconBg = match (true) {
+                                                $notifType === 'order' => 'bg-emerald-100 text-emerald-700',
+                                                $notifType === 'trade_in' => 'bg-blue-100 text-blue-600',
+                                                $notifType === 'student_verification' => 'bg-indigo-100 text-indigo-600',
+                                                isset($data['reminder_type']) => 'bg-amber-100 text-amber-600',
+                                                default => 'bg-slate-100 text-slate-600',
+                                            };
+                                            $iconClass = match (true) {
+                                                $notifType === 'order' => 'fa-solid fa-box-open',
+                                                $notifType === 'trade_in' => 'fa-solid fa-arrows-rotate',
+                                                $notifType === 'student_verification' => 'fa-solid fa-graduation-cap',
+                                                isset($data['reminder_type']) => 'fa-solid fa-screwdriver-wrench',
+                                                default => 'fa-regular fa-bell',
+                                            };
                                         @endphp
                                         <a href="{{ $targetUrl }}"
                                            data-notif-id="{{ $notif->id }}"
@@ -411,6 +419,9 @@
                 <div class="flex items-center gap-3.5 lg:gap-4 xl:gap-6 text-slate-600 pl-3.5 xl:pl-5 border-l border-slate-200">
                     <a href="{{ route('shop.index', ['sort' => 'sale']) }}" class="hover:text-blue-600 font-semibold transition-colors flex items-center gap-1">
                         <span>Ưu đãi hôm nay</span>
+                    </a>
+                    <a href="{{ route('like-new.index') }}" class="hover:text-blue-600 font-semibold transition-colors flex items-center gap-1 {{ request()->routeIs('like-new.*') ? 'text-blue-600 font-bold' : 'text-slate-600' }}">
+                        <span>Máy cũ Like New</span>
                     </a>
                     <a href="{{ route('trade-in.index') }}" class="hover:text-blue-600 font-semibold transition-colors flex items-center gap-1 {{ request()->routeIs('trade-in.*') ? 'text-blue-600 font-bold' : 'text-slate-600' }}">
                         <span>Thu cũ đổi mới</span>
@@ -1269,8 +1280,9 @@
                     if (Array.isArray(data.items) && data.items.length > 0) {
                         listEl.innerHTML = data.items.map(item => `
                             <a href="${escHtml(item.url)}"
-                               onclick="return handleHeaderNotifClick(event, '${escHtml(item.id)}', '${escHtml(item.url)}', ${item.is_unread ? 'true' : 'false'})"
+                               data-notif-id="${escHtml(item.id)}"
                                data-notif-unread="${item.is_unread ? '1' : '0'}"
+                               onclick="return handleHeaderNotifClick(event, this)"
                                class="flex items-start gap-3 px-4 py-3 hover:bg-slate-50 transition-colors ${item.is_unread ? 'bg-blue-50/50' : ''}">
                                 <span data-notif-dot class="mt-1.5 w-2 h-2 rounded-full bg-blue-600 shrink-0 ${item.is_unread ? '' : 'hidden'}"></span>
                                 <div class="min-w-0 flex-1">

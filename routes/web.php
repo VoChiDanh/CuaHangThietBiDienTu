@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminNotificationController as LowStockNotificationController;
 use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\BranchController;
+use App\Http\Controllers\Admin\BranchTransferController as AdminBranchTransferController;
 use App\Http\Controllers\Admin\BrandController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CouponController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\Admin\StoreSettingController;
 use App\Http\Controllers\Admin\StudentVerificationController as AdminStudentVerificationController;
 use App\Http\Controllers\Admin\TradeInDeviceController as AdminTradeInDeviceController;
 use App\Http\Controllers\Admin\TradeInRequestController as AdminTradeInRequestController;
+use App\Http\Controllers\Admin\UsedDeviceUnitController as AdminUsedDeviceUnitController;
 use App\Http\Controllers\Admin\WarrantyPolicyController as AdminWarrantyPolicyController;
 use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\Api\CouponApiController;
@@ -45,6 +47,7 @@ use App\Http\Controllers\Customer\LoyaltyController;
 use App\Http\Controllers\Customer\NotificationController as CustomerNotificationController;
 use App\Http\Controllers\Customer\ProfileController;
 use App\Http\Controllers\Customer\ServiceRequestController;
+use App\Http\Controllers\LikeNewController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MarketingVideoTrackingController;
 use App\Http\Controllers\OrderController;
@@ -79,6 +82,18 @@ Route::get('/products', [ProductController::class, 'index'])->name('products.ind
 Route::get('/products/{slug}', [ProductController::class, 'show'])->name('products.show');
 Route::get('/compare', [ProductComparisonController::class, 'index'])->name('compare.index');
 Route::get('/uu-dai-hssv', [StudentDealsController::class, 'index'])->name('student-deals.index');
+Route::prefix('may-cu')->name('like-new.')->group(function () {
+    Route::get('/', [LikeNewController::class, 'index'])->name('index');
+    Route::get('/{slug}', [LikeNewController::class, 'show'])->name('show');
+    Route::post('/{unit}/transfer-request', [LikeNewController::class, 'requestBranchTransfer'])
+        ->whereNumber('unit')
+        ->middleware('throttle:6,1')
+        ->name('transfer-request');
+    Route::post('/{product}/stock-alert', [LikeNewController::class, 'subscribeStockAlert'])
+        ->whereNumber('product')
+        ->middleware('throttle:6,1')
+        ->name('stock-alert');
+});
 Route::get('/tech-corner', [TechCornerController::class, 'index'])->name('tech-corner.index');
 Route::get('/tech-corner/{slug}', [TechCornerController::class, 'show'])->name('tech-corner.show');
 Route::get('/banners/{banner}/go', [BannerTrackingController::class, 'redirect'])
@@ -150,6 +165,10 @@ Route::delete('/cart/items/{variantId}', [CartController::class, 'remove'])
     ->whereNumber('variantId')
     ->middleware('throttle:cart-actions')
     ->name('cart.items.destroy');
+Route::delete('/cart/used-units/{usedUnitId}', [CartController::class, 'removeUsedUnit'])
+    ->whereNumber('usedUnitId')
+    ->middleware('throttle:cart-actions')
+    ->name('cart.used-units.destroy');
 Route::get('/orders/track', [OrderController::class, 'trackingForm'])->name('orders.track.form');
 Route::post('/orders/track', [OrderController::class, 'track'])
     ->middleware(['antispam', 'throttle:order-lookup'])
@@ -545,6 +564,30 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         Route::put('/requests/{tradeInRequest}', [AdminTradeInRequestController::class, 'update'])
             ->whereNumber('tradeInRequest')
             ->name('requests.update');
+        Route::post('/requests/{tradeInRequest}/import-like-new', [AdminUsedDeviceUnitController::class, 'importFromTradeIn'])
+            ->whereNumber('tradeInRequest')
+            ->name('requests.import-like-new');
+    });
+
+    // Kho máy Like New quản lý theo IMEI & Phiếu kiểm định QC + Điều chuyển chi nhánh
+    Route::middleware('permission:manage_products')->prefix('used-devices')->name('used-devices.')->group(function () {
+        Route::get('/', [AdminUsedDeviceUnitController::class, 'index'])->name('index');
+        Route::post('/', [AdminUsedDeviceUnitController::class, 'store'])->name('store');
+        Route::put('/{unit}', [AdminUsedDeviceUnitController::class, 'update'])->whereNumber('unit')->name('update');
+        Route::post('/{unit}/qc', [AdminUsedDeviceUnitController::class, 'storeQcReport'])->whereNumber('unit')->name('qc.store');
+        Route::post('/{unit}/toggle-publish', [AdminUsedDeviceUnitController::class, 'togglePublish'])->whereNumber('unit')->name('toggle-publish');
+        Route::post('/{unit}/restock', [AdminUsedDeviceUnitController::class, 'restock'])->whereNumber('unit')->name('restock');
+        Route::delete('/{unit}/images/{image}', [AdminUsedDeviceUnitController::class, 'destroyImage'])
+            ->whereNumber('unit')
+            ->whereNumber('image')
+            ->name('images.destroy');
+    });
+
+    Route::middleware('permission:manage_products')->prefix('branch-transfers')->name('branch-transfers.')->group(function () {
+        Route::get('/', [AdminBranchTransferController::class, 'index'])->name('index');
+        Route::patch('/{transfer}/status', [AdminBranchTransferController::class, 'updateStatus'])
+            ->whereNumber('transfer')
+            ->name('status.update');
     });
 
     // Ma trận Phân quyền & Vai trò (RBAC)

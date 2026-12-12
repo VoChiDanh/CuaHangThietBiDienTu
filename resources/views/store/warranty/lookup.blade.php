@@ -12,7 +12,11 @@
         <h1>Tra cứu bảo hành</h1>
         <p>Xem chính sách sản phẩm đang bán hoặc tra cứu mã bảo hành của máy đã mua.</p>
 
-        @if ($errors->any())
+        <x-antispam-alert />
+        @php
+            $otherErrors = collect($errors->getMessages())->except('spam')->flatten();
+        @endphp
+        @if ($otherErrors->isNotEmpty())
             <div class="form-errors" role="alert">
                 @foreach ($errors->all() as $error)
                     <p>{{ $error }}</p>
